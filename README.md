@@ -145,7 +145,7 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 
 ## License
 
-Not yet determined.
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 redivonaut.
 
 ---
 
