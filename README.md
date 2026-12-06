@@ -1,0 +1,152 @@
+# Metem
+
+**Discord-first raid-night autopilot bot for 8-person FFXIV statics.**
+
+Metem is a planning-stage Discord bot for small static raid groups (8 players only). It is built to beat Raid-Helper by being FFXIV-native, requiring zero officer work on raid night, and including voice-channel attendance scanning as its primary differentiator.
+
+> **Status:** Planning only. No code has been written or executed. This repository contains design documents only.
+
+---
+
+## What Metem is
+
+- A **Discord bot** (slash commands only, no prefix fallback)
+- Built specifically for **8-person FFXIV statics** — not guilds, not public multi-server bots
+- **Discord-first**: all interaction happens in Discord channels via slash commands and interactive buttons
+- **Zero officer work on raid night**: voice-channel attendance scanning reads who's in the raid VC automatically; no manual headcount needed
+
+---
+
+## Core features (by phase)
+
+| Phase | Features |
+|-------|----------|
+| **Phase 1 — Core (MVP)** | Static config (`/config`), roster management (`/roster`), alt linking (`/alt`), recurring raid series (`/series`), event occurrences (`/event`), RSVPs with interactive buttons, manual attendance override (`/attend`), post-raid summary (`/summary`), reminder loop (24h / 1h / 15m) |
+| **Phase 1.5 — Manual Overlay** | Officer manually marks attendance for any event, "checked in late" tracking, RSVP-to-attendance reconciliation report |
+| **Phase 2 — Voice Attendance** | Read-only `voice_states` scan during raid window; bot does **not** join VC; AFK in raid VC counts as present (no dwell threshold); fallback to manual override if voice data missing |
+| **Phase 3 — FFLogs Integration** | Officer pastes public FFLogs report URL after raid; bot links report to event; post-raid summary includes FFLogs data |
+| **Phase 4 — Roster Entry (manual-only)** | Manual roster entry via `/roster` only. No Lodestone/Tomestone/XIVAPI integrations. |
+
+---
+
+## Constraints & non-goals
+
+### Constraints
+- **Game**: FFXIV only (not cross-game)
+- **Audience**: 8-person statics only
+- **Interface**: Discord slash commands only; no web dashboard
+- **Language**: Python (`discord.py`)
+- **Timezone**: UTC storage; Discord `<t:timestamp>` renders local time per viewer (no DST drift)
+- **Voice**: Bot reads `voice_states`, does **not** join voice channel
+- **FFLogs**: Officer pastes report URL after raid; no auto-discovery; public reports only
+- **Alts**: Separate Discord accounts; cross-account `/alt` linking
+
+### Non-goals
+- No loot / DKP tracking (redundant due to personalized loot in Evercold)
+- No web dashboard
+- No auto-discovery of FFLogs reports
+- No Lodestone/Tomestone/XIVAPI character lookup (Phase 4 is manual-only indefinitely)
+- No multi-guild support
+- No prefix commands
+
+---
+
+## Decisions (all locked)
+
+| Decision | Resolution |
+|----------|------------|
+| Player identity | One player per person across multiple Discord accounts |
+| Timezone | UTC storage; Discord `<t:timestamp>` renders local time |
+| Officer permissions | `officer_role_id` (snowflake) stored in `statics` via `/config` |
+| FFLogs access | Public reports only; no bot authentication |
+| Voice AFK policy | AFK in raid VC counts as present (no dwell threshold) |
+| RSVP button event_id | Encoded directly in persistent button custom ID |
+| Phase 4 roster lookup | Manual-only indefinitely |
+| Command interface | Slash commands only |
+| Manual attendance override | Required before voice scanning (Phase 1.5 first) |
+| Reminder cadence | 24h / 1h / 15m before each event |
+
+---
+
+## Data model (design only)
+
+- **`statics`** — server-level config: `guild_id`, `raid_channel_id`, `officer_channel_id`, `raid_vc_channel_id`, `officer_role_id`, `reminder_offsets`, `voice_scan_enabled`
+- **`raid_series`** — recurring template: name, day_of_week, start_time, role_capacity, active
+- **`raid_events`** — individual occurrence: series link, scheduled_at, status, fflogs_report_id, last_voice_scan_at
+- **`players`** — one row per person (not per Discord account): main_name, main_job, main_role, ilvl, created_at
+- **`discord_accounts`** — links a Discord account to a player: discord_id, player_id, is_main_account
+- **`alt_links`** — cross-account alt mapping: main_player_id → alt_player_id
+- **`rsvps`** — per-event response: event_id, player_id, discord_id, status, note, responded_at
+- **`attendance`** — actual presence: event_id, player_id, discord_id, present, source, checked_in_at/out
+- **`fflogs_reports`** — cached report data: report_id, event_id, boss, pulls, kills, wipes, best_attempt_pct, fetched_at
+
+---
+
+## Command reference
+
+### Officer-only commands (`/config`, `/roster`, `/series`, `/event`, `/attend`, `/summary`)
+
+| Command | Params | Description |
+|---------|--------|-------------|
+| `/config` | raid_channel, officer_channel, raid_vc, officer_role_id | Set static-level channels and officer role |
+| `/roster add` | user, job, role | Add raider to roster (manual entry only) |
+| `/roster view` | — | List full roster |
+| `/roster remove` | user | Remove raider |
+| `/roster job` | user, job | Update job |
+| `/roster role` | user, role | Update role |
+| `/alt link` | main, alt | Link cross-account alt |
+| `/alt view` | user | List a player's alts |
+| `/series create` | name, day_of_week, start_time, end_time | Create recurring series |
+| `/series list` | — | List active series |
+| `/series generate` | — | Generate 4 weeks of events from all active series |
+| `/event create` | series_id, scheduled_at | Create single occurrence |
+| `/event list` | — | List upcoming events with RSVP tallies |
+| `/attend` | user, status (present/absent/late), event_id, note | Manual attendance override |
+| `/summary` | event_id | Post attendance summary to officer channel |
+
+### Member commands (`/rsvp`)
+
+| Command | Params | Description |
+|---------|--------|-------------|
+| `/rsvp` | event_id, status (yes/maybe/no/late), note | RSVP to an event (posts buttons in raid channel) |
+
+---
+
+## Bootstrap (first-time setup)
+
+1. Create a Discord application and bot at the Discord Developer Portal
+2. Invite the bot to your static's guild
+3. Obtain the bot token
+4. Run `/config` to set `raid_channel_id`, `officer_channel_id`, `raid_vc_channel_id`, and `officer_role_id`
+   - `officer_role_id` is required before any officer-only command can run (bootstrap chicken-and-egg)
+
+---
+
+## Risks & mitigations
+
+| Risk | Severity | Mitigation |
+|------|----------|------------|
+| FFLogs free tier rate limit unpublished | Medium | Cache aggressively; fetch only on demand when officer pastes URL |
+| Voice attendance with alts on separate accounts | High | Manual `/attend` override covers gaps; voice scan is additive, not sole source |
+| No auto-discovery of FFLogs reports | Low | Officer pastes URL after each raid — simple, reliable |
+| Single static only | Low | By design; no multi-guild support planned |
+| Bootstrap chicken-and-egg (`officer_role_id` must exist before any officer command) | Medium | First-time setup documented; officer runs `/config` after initial bot invite |
+
+---
+
+## Repository contents
+
+| File | Purpose |
+|------|---------|
+| `PLANNING.md` | Full design & planning document (constraints, phases, data model, commands, decisions, risks) |
+| `README.md` | This file |
+
+---
+
+## License
+
+Not yet determined.
+
+---
+
+*This repository is planning-only. No code has been written or executed.*
