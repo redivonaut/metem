@@ -1,7 +1,10 @@
 """/summary — post a raid summary to the officer channel.
 
-Defaults to the most recent completed/past event: RSVP names by status
-plus manually recorded attendance."""
+Defaults to the most recent completed/past event: RSVP names by status,
+recorded attendance (manual or voice-scan), the linked FFLogs report and
+an RSVP↔attendance reconciliation report (Phase 1.5)."""
+
+from datetime import timedelta
 
 import discord
 from discord import app_commands
@@ -12,6 +15,51 @@ import perms
 import utils
 
 ORDER = [("yes", "✅ Yes"), ("maybe", "❓ Maybe"), ("late", "⏰ Late"), ("no", "❌ No")]
+
+LATE_CHECKIN_MINUTES = 15  # checked in this long after start counts as late
+
+
+def reconcile(rsvps, attendance_rows, scheduled_at: str) -> list[str]:
+    """Pure RSVP↔attendance comparison (no DB/Discord access).
+
+    rsvps: list of (name, status). attendance_rows: list of dicts with
+    name/present/checked_in_at. Returns human-readable mismatch lines,
+    or a single all-clear line when everything agrees."""
+    yes = {n for n, s in rsvps if s in ("yes", "late")}
+    no = {n for n, s in rsvps if s == "no"}
+    all_rsvp = {n for n, _ in rsvps}
+    present = {r["name"] for r in attendance_rows if r["present"]}
+
+    lines: list[str] = []
+    missed = sorted(yes - present)
+    if missed:
+        lines.append("Said yes but absent: " + ", ".join(missed))
+    contradicted = sorted(no & present)
+    if contradicted:
+        lines.append("Said no but attended: " + ", ".join(contradicted))
+    ghosts = sorted(present - all_rsvp)
+    if ghosts:
+        lines.append("Attended without RSVP: " + ", ".join(ghosts))
+
+    try:
+        deadline = utils.parse_event_dt(scheduled_at) + timedelta(
+            minutes=LATE_CHECKIN_MINUTES)
+    except ValueError:
+        deadline = None
+    if deadline is not None:
+        late = []
+        for r in attendance_rows:
+            if r["present"] and r.get("checked_in_at"):
+                try:
+                    checked_in = utils.parse_event_dt(r["checked_in_at"])
+                except ValueError:
+                    continue
+                if checked_in > deadline:
+                    late.append(f"{r['name']} ({r['checked_in_at'][11:16]})")
+        if late:
+            lines.append("Checked in late: " + ", ".join(late))
+
+    return lines or ["All RSVPs match attendance."]
 
 
 class SummaryCog(commands.Cog):
@@ -103,20 +151,61 @@ async def build_summary_embed(db, guild_id: int, event) -> discord.Embed:
                   for status, label in ORDER for names in [groups[status]]]
     embed.add_field(name="RSVPs", value="\n".join(rsvp_lines), inline=False)
 
-    # Manual attendance.
+    # Attendance (manual overrides and/or voice scans).
     cur = await db.execute(
-        "SELECT a.present, p.main_name FROM attendance a "
-        "JOIN players p ON p.player_id = a.player_id WHERE a.event_id = ?",
+        "SELECT a.present, a.source, a.checked_in_at, p.main_name AS name "
+        "FROM attendance a JOIN players p ON p.player_id = a.player_id "
+        "WHERE a.event_id = ? ORDER BY p.main_name",
         (event["id"],),
     )
+    att_rows = []
     present, absent = [], []
     async for row in cur:
-        (present if row["present"] else absent).append(row["main_name"])
+        att_rows.append(dict(row))
+        label = row["name"]
+        if row["source"] == "voice_scan":
+            label += " 🎙"
+        (present if row["present"] else absent).append(label)
     att_lines = [
         f"**Present ({len(present)}):** " + (", ".join(present) if present else "—"),
         f"**Absent ({len(absent)}):** " + (", ".join(absent) if absent else "—"),
     ]
-    embed.add_field(name="Attendance (manual)", value="\n".join(att_lines), inline=False)
+    embed.add_field(name="Attendance", value="\n".join(att_lines), inline=False)
+
+    # Linked FFLogs report (if any).
+    if event["fflogs_report_id"]:
+        code = event["fflogs_report_id"]
+        lines = [f"<https://www.fflogs.com/reports/{code}>"]
+        cur = await db.execute(
+            "SELECT * FROM fflogs_reports WHERE report_id = ?", (code,))
+        rep = await cur.fetchone()
+        if rep is not None:
+            parts = []
+            if rep["boss"]:
+                parts.append(rep["boss"])
+            if rep["pulls"] is not None:
+                parts.append(f"{rep['pulls']} pulls")
+            if rep["kills"] is not None:
+                parts.append(f"{rep['kills']} kills")
+            if rep["wipes"] is not None:
+                parts.append(f"{rep['wipes']} wipes")
+            if rep["best_attempt_pct"] is not None:
+                parts.append(f"best {rep['best_attempt_pct']:.1f}%")
+            if parts:
+                lines.append(" · ".join(parts))
+        embed.add_field(name="FFLogs", value="\n".join(lines), inline=False)
+
+    # Phase 1.5 — RSVP ↔ attendance reconciliation.
+    cur = await db.execute(
+        "SELECT r.status, p.main_name AS name FROM rsvps r "
+        "JOIN players p ON p.player_id = r.player_id WHERE r.event_id = ?",
+        (event["id"],),
+    )
+    rsvps = [(row["name"], row["status"]) async for row in cur]
+    lines = reconcile(rsvps, att_rows, event["scheduled_at"])
+    embed.add_field(name="Reconciliation",
+                    value="\n".join(f"• {line}" for line in lines),
+                    inline=False)
     return embed
 
 

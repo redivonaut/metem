@@ -17,8 +17,9 @@ class ConfigCog(commands.Cog):
     @app_commands.describe(
         raid_channel="Channel for raid posts, RSVP buttons and reminders",
         officer_channel="Channel for officer reports (attendance, summaries)",
-        raid_vc="Raid voice channel that voice-attendance scans read (Phase 2)",
+        raid_vc="Raid voice channel that voice-attendance scans read",
         officer_role="Role allowed to run officer commands (checked by role ID)",
+        voice_scan="Enable automatic voice-channel attendance scans",
     )
     async def config(
         self,
@@ -27,13 +28,15 @@ class ConfigCog(commands.Cog):
         officer_channel: discord.TextChannel | None = None,
         raid_vc: discord.VoiceChannel | None = None,
         officer_role: discord.Role | None = None,
+        voice_scan: bool | None = None,
     ):
         db_ = self.bot.db
         if not await perms.is_officer(db_, interaction.user):
             await interaction.response.send_message(perms.DENIED, ephemeral=True)
             return
 
-        if all(v is None for v in (raid_channel, officer_channel, raid_vc, officer_role)):
+        if all(v is None for v in (raid_channel, officer_channel, raid_vc,
+                                   officer_role, voice_scan)):
             static = await db.get_static(db_, interaction.guild_id)
             if static is None:
                 await interaction.response.send_message(
@@ -51,6 +54,7 @@ class ConfigCog(commands.Cog):
             officer_channel_id=officer_channel.id if officer_channel else None,
             raid_vc_channel_id=raid_vc.id if raid_vc else None,
             officer_role_id=officer_role.id if officer_role else None,
+            voice_scan_enabled=(1 if voice_scan else 0) if voice_scan is not None else None,
         )
         static = await db.get_static(db_, interaction.guild_id)
         await interaction.response.send_message(
@@ -68,6 +72,7 @@ class ConfigCog(commands.Cog):
             f"**Officer channel:** {ch(static['officer_channel_id'])}\n"
             f"**Raid VC:** {ch(static['raid_vc_channel_id'])}\n"
             f"**Officer role:** {role}\n"
+            f"**Voice scan:** {'on' if static['voice_scan_enabled'] else 'off'}\n"
             f"**Reminder offsets (min):** {static['reminder_offsets']}"
         )
 

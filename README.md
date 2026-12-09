@@ -4,7 +4,7 @@
 
 Metem is a planning-stage Discord bot for small static raid groups (8 players only). It is built to beat Raid-Helper by being FFXIV-native, requiring zero officer work on raid night, and including voice-channel attendance scanning as its primary differentiator.
 
-> **Status:** Phase 1 (Core MVP) implemented. See [Running the bot](#running-the-bot) below.
+> **Status:** Phases 1–3 implemented (Core MVP, reconciliation, voice attendance scan, FFLogs linking). Phase 4 is manual-only by design. See [Running the bot](#running-the-bot) below.
 
 ---
 
@@ -88,7 +88,7 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 
 | Command | Params | Description |
 |---------|--------|-------------|
-| `/config` | raid_channel, officer_channel, raid_vc, officer_role_id | Set static-level channels and officer role |
+| `/config` | raid_channel, officer_channel, raid_vc, officer_role_id, voice_scan | Set static-level channels, officer role, voice scan toggle |
 | `/roster add` | user, job, role | Add raider to roster (manual entry only) |
 | `/roster view` | — | List full roster |
 | `/roster remove` | user | Remove raider |
@@ -103,6 +103,13 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 | `/event list` | — | List upcoming events with RSVP tallies |
 | `/attend` | user, status (present/absent/late), event_id, note | Manual attendance override |
 | `/summary` | event_id | Post attendance summary to officer channel |
+
+### FFLogs commands (officer) (`/fflogs`)
+
+| Command | Params | Description |
+|---------|--------|-------------|
+| `/fflogs link` | url, event_id | Attach an FFLogs report URL to an event (stats auto-fetch when API credentials are configured) |
+| `/fflogs unlink` | event_id | Remove the linked report from an event |
 
 ### Member commands (`/rsvp`)
 
@@ -127,6 +134,8 @@ python main.py
 - The SQLite database is created automatically at `metem.db` on first run (override with the `METEM_DB` env var).
 - Slash commands sync on startup; in a new guild you may need to invite/re-sync for them to appear immediately.
 - The reminder loop sweeps every 5 minutes (instead of the planning doc's 15-minute loop) so the 15-minute-before reminder fires on time; each reminder offset is recorded per event so nothing is sent twice.
+- Voice scanning is opt-in: enable it with `/config voice_scan:True` and set `raid_vc`. The bot reads `voice_states` (not a privileged intent) and never joins the channel.
+- FFLogs stats fetching needs free API credentials (`FFLOGS_CLIENT_ID` / `FFLOGS_CLIENT_SECRET` in `.env`); linking reports works without them.
 
 ## Bootstrap (first-time setup)
 
@@ -168,10 +177,12 @@ python main.py
 | `cogs/event.py` | `/event` — single occurrences + upcoming list with RSVP tallies |
 | `cogs/rsvp.py` | `/rsvp` + persistent RSVP button view (yes/maybe/no/late) |
 | `cogs/attend.py` | `/attend` — manual attendance override (officer) |
-| `cogs/summary.py` | `/summary` — post-raid summary to the officer channel |
+| `cogs/summary.py` | `/summary` — post-raid summary with FFLogs link and RSVP↔attendance reconciliation |
+| `cogs/voice.py` | Voice attendance scan — read-only `voice_states` sweep of the raid VC (bot never joins) |
+| `cogs/fflogs.py` | `/fflogs` — link/unlink FFLogs reports + optional stats fetch |
 | `cogs/reminders.py` | Reminder loop — 24h / 1h / 15m before each event in the raid channel |
 | `requirements.txt` | Python dependencies |
-| `.env.example` | Template for `BOT_TOKEN` |
+| `.env.example` | Template for `BOT_TOKEN` and optional FFLogs API credentials |
 
 ---
 
@@ -181,4 +192,4 @@ MIT — see [LICENSE](LICENSE). Copyright (c) 2026 redivonaut.
 
 ---
 
-*Phase 1 (Core MVP) is implemented and smoke-tested; Phases 2–4 remain planning-only.*
+*Phases 1–3 are implemented and smoke-tested. Phase 4 is manual-only by design, so the roadmap is feature-complete.*

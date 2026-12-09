@@ -1,7 +1,7 @@
 """/attend — officer attendance tracking (present/absent/late).
 
-Records attendance with source='manual_override'. Phase 1 has no voice
-channel scan; attendance defaults to the most recent past event, or the
+Records attendance with source='manual_override' (voice scans never
+overwrite it). Attendance defaults to the most recent past event, or the
 nearest upcoming one if nothing has happened yet."""
 
 import discord

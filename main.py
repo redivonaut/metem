@@ -20,6 +20,8 @@ COGS = [
     "cogs.attend",
     "cogs.summary",
     "cogs.reminders",
+    "cogs.voice",
+    "cogs.fflogs",
 ]
 
 
@@ -27,6 +29,9 @@ class MetemBot(commands.Bot):
     def __init__(self):
         intents = discord.Intents.default()
         intents.members = True  # message_content is NOT needed
+        # Phase 2: read-only voice-channel attendance scan (the bot never
+        # joins a voice channel). Not a privileged intent.
+        intents.voice_states = True
         super().__init__(command_prefix=commands.when_mentioned, intents=intents)
 
     async def setup_hook(self):
