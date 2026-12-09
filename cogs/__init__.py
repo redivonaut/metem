@@ -1,0 +1,1 @@
+"""Cog registration for the cogs package."""

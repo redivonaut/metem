@@ -4,7 +4,7 @@
 
 Metem is a planning-stage Discord bot for small static raid groups (8 players only). It is built to beat Raid-Helper by being FFXIV-native, requiring zero officer work on raid night, and including voice-channel attendance scanning as its primary differentiator.
 
-> **Status:** Planning only. No code has been written or executed. This repository contains design documents only.
+> **Status:** Phase 1 (Core MVP) implemented. See [Running the bot](#running-the-bot) below.
 
 ---
 
@@ -112,6 +112,22 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 
 ---
 
+## Running the bot
+
+Requires Python 3.11+ and a Discord bot token.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env   # then paste your BOT_TOKEN
+python main.py
+```
+
+- The SQLite database is created automatically at `metem.db` on first run (override with the `METEM_DB` env var).
+- Slash commands sync on startup; in a new guild you may need to invite/re-sync for them to appear immediately.
+- The reminder loop sweeps every 5 minutes (instead of the planning doc's 15-minute loop) so the 15-minute-before reminder fires on time; each reminder offset is recorded per event so nothing is sent twice.
+
 ## Bootstrap (first-time setup)
 
 1. Create a Discord application and bot at the Discord Developer Portal
@@ -140,6 +156,22 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 |------|---------|
 | `PLANNING.md` | Full design & planning document (constraints, phases, data model, commands, decisions, risks) |
 | `README.md` | This file |
+| `main.py` | Bot entry point; connects the DB, loads all cogs, syncs slash commands, re-registers RSVP button views on startup |
+| `db.py` | SQLite connection, schema init, and shared query helpers |
+| `schema.sql` | Full data model (all phases' tables) |
+| `utils.py` | Time parsing/formatting helpers (UTC storage, `<t:>` epochs, recurring-occurrence math) |
+| `perms.py` | Officer permission gate (stored `officer_role_id` or Manage Guild) |
+| `cogs/config.py` | `/config` — static-level channel/role setup |
+| `cogs/roster.py` | `/roster` — add/view/remove/job/role |
+| `cogs/alt.py` | `/alt` — cross-account alt linking |
+| `cogs/series.py` | `/series` — recurring raid series + 4-week event generation |
+| `cogs/event.py` | `/event` — single occurrences + upcoming list with RSVP tallies |
+| `cogs/rsvp.py` | `/rsvp` + persistent RSVP button view (yes/maybe/no/late) |
+| `cogs/attend.py` | `/attend` — manual attendance override (officer) |
+| `cogs/summary.py` | `/summary` — post-raid summary to the officer channel |
+| `cogs/reminders.py` | Reminder loop — 24h / 1h / 15m before each event in the raid channel |
+| `requirements.txt` | Python dependencies |
+| `.env.example` | Template for `BOT_TOKEN` |
 
 ---
 
@@ -149,4 +181,4 @@ MIT — see [LICENSE](LICENSE). Copyright (c) 2026 redivonaut.
 
 ---
 
-*This repository is planning-only. No code has been written or executed.*
+*Phase 1 (Core MVP) is implemented and smoke-tested; Phases 2–4 remain planning-only.*
