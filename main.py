@@ -62,16 +62,22 @@ def _now_str() -> str:
 
 
 def load_token() -> str:
-    token = os.environ.get("BOT_TOKEN")
-    if token:
-        return token
     env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
     if os.path.exists(env_path):
+        # Load every KEY=*** from .env into the environment (real
+        # environment variables win) so FFLOGS_* etc. work too.
         with open(env_path, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
-                if line.startswith("BOT_TOKEN="):
-                    return line.split("=", 1)[1].strip().strip("\"'")
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                key = key.strip()
+                if key and key not in os.environ:
+                    os.environ[key] = value.strip().strip("\"'")
+    token = os.environ.get("BOT_TOKEN")
+    if token and token != "your-discord-bot-token-here":
+        return token
     raise SystemExit("Set BOT_TOKEN in the environment or in a .env file (see .env.example).")
 
 

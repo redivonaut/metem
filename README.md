@@ -2,7 +2,7 @@
 
 **Discord-first raid-night autopilot bot for 8-person FFXIV statics.**
 
-Metem is a planning-stage Discord bot for small static raid groups (8 players only). It is built to beat Raid-Helper by being FFXIV-native, requiring zero officer work on raid night, and including voice-channel attendance scanning as its primary differentiator.
+Metem is a Discord bot for small static raid groups (8 players only). It is built to beat Raid-Helper by being FFXIV-native, requiring zero officer work on raid night, and including voice-channel attendance scanning as its primary differentiator.
 
 > **Status:** Phases 1–3 implemented (Core MVP, reconciliation, voice attendance scan, FFLogs linking). Phase 4 is manual-only by design. See [Running the bot](#running-the-bot) below.
 
@@ -88,7 +88,7 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 
 | Command | Params | Description |
 |---------|--------|-------------|
-| `/config` | raid_channel, officer_channel, raid_vc, officer_role_id, voice_scan | Set static-level channels, officer role, voice scan toggle |
+| `/config` | raid_channel, officer_channel, raid_vc, officer_role, voice_scan | Set static-level channels, officer role, voice scan toggle |
 | `/roster add` | user, job, role | Add raider to roster (manual entry only) |
 | `/roster view` | — | List full roster |
 | `/roster remove` | user | Remove raider |
@@ -100,7 +100,6 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 | `/series list` | — | List active series |
 | `/series generate` | — | Generate 4 weeks of events from all active series |
 | `/event create` | series_id, scheduled_at | Create single occurrence |
-| `/event list` | — | List upcoming events with RSVP tallies |
 | `/attend` | user, status (present/absent/late), event_id, note | Manual attendance override |
 | `/summary` | event_id | Post attendance summary to officer channel |
 
@@ -111,11 +110,12 @@ Metem is a planning-stage Discord bot for small static raid groups (8 players on
 | `/fflogs link` | url, event_id | Attach an FFLogs report URL to an event (stats auto-fetch when API credentials are configured) |
 | `/fflogs unlink` | event_id | Remove the linked report from an event |
 
-### Member commands (`/rsvp`)
+### Member commands (`/rsvp`, `/event list`)
 
 | Command | Params | Description |
 |---------|--------|-------------|
 | `/rsvp` | event_id, status (yes/maybe/no/late), note | RSVP to an event (posts buttons in raid channel) |
+| `/event list` | — | List upcoming events with RSVP tallies |
 
 ---
 
@@ -135,15 +135,15 @@ python main.py
 - Slash commands sync on startup; in a new guild you may need to invite/re-sync for them to appear immediately.
 - The reminder loop sweeps every 5 minutes (instead of the planning doc's 15-minute loop) so the 15-minute-before reminder fires on time; each reminder offset is recorded per event so nothing is sent twice.
 - Voice scanning is opt-in: enable it with `/config voice_scan:True` and set `raid_vc`. The bot reads `voice_states` (not a privileged intent) and never joins the channel.
-- FFLogs stats fetching needs free API credentials (`FFLOGS_CLIENT_ID` / `FFLOGS_CLIENT_SECRET` in `.env`); linking reports works without them.
+- FFLogs stats fetching needs free API credentials (`FFLOGS_CLIENT_ID` / `FFLOGS_CLIENT_SECRET`, in `.env` or as real environment variables); linking reports works without them.
 
 ## Bootstrap (first-time setup)
 
 1. Create a Discord application and bot at the Discord Developer Portal
 2. Invite the bot to your static's guild
 3. Obtain the bot token
-4. Run `/config` to set `raid_channel_id`, `officer_channel_id`, `raid_vc_channel_id`, and `officer_role_id`
-   - `officer_role_id` is required before any officer-only command can run (bootstrap chicken-and-egg)
+4. Run `/config` to set `raid_channel`, `officer_channel`, `raid_vc`, and `officer_role`
+   - `officer_role` is required before any officer-only command can run (bootstrap chicken-and-egg)
 
 ---
 
