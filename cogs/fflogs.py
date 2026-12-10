@@ -211,8 +211,8 @@ class FFLogsCog(commands.Cog):
                 (event["id"],),
             )
             await db_.execute(
-                "DELETE FROM fflogs_reports WHERE report_id = ?",
-                (event["fflogs_report_id"],),
+                "DELETE FROM fflogs_reports WHERE report_id = ? AND event_id = ?",
+                (event["fflogs_report_id"], event["id"]),
             )
             await db_.commit()
             await interaction.response.send_message(

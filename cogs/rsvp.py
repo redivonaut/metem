@@ -34,7 +34,7 @@ class RsvpView(discord.ui.View):
             self.add_item(button)
 
     def _make_callback(self, status):
-        async def callback(interaction: discord.Interaction, _button: discord.ui.Button):
+        async def callback(interaction: discord.Interaction):
             await handle_rsvp(self.db, interaction, self.event_id, status)
         return callback
 
